@@ -3,6 +3,8 @@ using KernelAbstractions
 using MadNLPGPU
 using MadIPM.Models: ObjRHSBatchQuadraticModel, BatchQuadraticModel
 
+struct _NotMehrotra <: MadIPM.AbstractBarrierUpdate end
+
 function _gpu_batch(qps; Model = ObjRHSBatchQuadraticModel, atol = 1e-6, batch_kwargs...)
     bs = length(qps)
     refs = [MadIPM.madipm(qp; print_level = MadNLP.ERROR) for qp in qps]
@@ -183,6 +185,17 @@ end
 
     @testset "MehrotraAdaptiveStep" begin
         _gpu_batch([_qp() for _ = 1:3]; step_rule = MadIPM.MehrotraAdaptiveStep(0.99))
+    end
+
+    @testset "non-Mehrotra barrier update" begin
+        gpu_bnlp = Adapt.adapt(CuArray, ObjRHSBatchQuadraticModel([_lp() for _ = 1:2]))
+        @test_throws ArgumentError MadIPM.madipm_batch(
+            gpu_bnlp;
+            print_level = MadNLP.ERROR,
+            uniformbatch_linear_solver = MadNLPGPU.CUDSSSolver,
+            barrier_update = _NotMehrotra(),
+            rethrow_error = true,
+        )
     end
 
     @testset "residual check INTERNAL_ERROR" begin
